@@ -10,10 +10,10 @@ class Sound {
   public:
     void init();  // get sound pins ready
     void alert(); // sound/buzzer
-    void click(); // sound/beep
-    void beep();  // sound/click
+    void click(); // sound/click
+    void beep();  // sound/beep
 
-    bool enabled = STATUS_BUZZER_DEFAULT == ON;
+    bool enabled = false;
   private:
     bool ready = false;
 };

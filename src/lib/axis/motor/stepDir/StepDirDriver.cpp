@@ -8,7 +8,7 @@
 #include "../../../gpioEx/GpioEx.h"
 
 // the various microsteps for different driver models, with the bit modes for each
-#define DRIVER_MODEL_COUNT 22
+#define DRIVER_MODEL_COUNT 23
 
 const static int8_t steps[DRIVER_MODEL_COUNT][9] =
 //  1   2   4   8  16  32  64 128 256x
@@ -17,9 +17,9 @@ const static int8_t steps[DRIVER_MODEL_COUNT][9] =
   {  0,  1,  2,  3,  4,  5,OFF,OFF,OFF},   // DRV8825
   {  0,  4,  4,  4,  4,  4,  4,  4,  4},   // GENERIC
   {  0,  1,  2,  3,  4,  5,  6,  7,OFF},   // LV8729
+  {  0,  1,  2,  3,  4,  5,  6,  7,OFF},   // RAPS128
   {  4,  2,  6,  5,  3,  7,OFF,OFF,OFF},   // S109
   {  0,  1,  2,  3,  4,  5,OFF,  6,  7},   // ST820
-  {  0,  1,  2,  3,  4,  5,  6,  7,OFF},   // RAPS128
   {  0,  1,  2,OFF,  3,OFF,OFF,OFF,OFF},   // TMC2100
   {  0,  1,  2,OFF,  3,OFF,OFF,OFF,OFF},   // TMC2130S
   {OFF,  1,  2,  0,  3,OFF,OFF,OFF,OFF},   // TMC2208S
@@ -37,6 +37,7 @@ const static int8_t steps[DRIVER_MODEL_COUNT][9] =
   {  8,  7,  6,  5,  4,  3,  2,  1,  0},   // TMC2225
   {  8,  7,  6,  5,  4,  3,  2,  1,  0},   // TMC2209
   {  8,  7,  6,  5,  4,  3,  2,  1,  0},   // TMC2226
+  {  8,  7,  6,  5,  4,  3,  2,  1,  0},   // TMC2240
 };
 
 const static int16_t DriverPulseWidth[DRIVER_MODEL_COUNT] =
@@ -66,9 +67,10 @@ const static int16_t DriverPulseWidth[DRIVER_MODEL_COUNT] =
   103,   // TMC2225
   103,   // TMC2209
   103,   // TMC2226
+  105,   // TMC2240 (minimum internal clock 11.9 MHz, plus 20 ns)
 };
 
-const char* DRIVER_NAME[DRIVER_MODEL_COUNT] = { 
+const char* DRIVER_NAME[DRIVER_MODEL_COUNT] = {
   "A4988",
   "DRV8825",
   "GENERIC",
@@ -93,6 +95,7 @@ const char* DRIVER_NAME[DRIVER_MODEL_COUNT] = {
   "TMC2225 (UART)",
   "TMC2209 (UART)",
   "TMC2226 (UART)",
+  "TMC2240 (SPI)",
 };
 
 StepDirDriver::StepDirDriver(uint8_t axisNumber, const StepDirDriverPins *Pins, const StepDirDriverSettings *Settings) {
@@ -114,7 +117,7 @@ StepDirDriver::StepDirDriver(uint8_t axisNumber, const StepDirDriverPins *Pins, 
 }
 
 bool StepDirDriver::init() {
-  if (driverModel >= DRIVER_MODEL_COUNT) {
+  if (driverModel < 0 || driverModel >= DRIVER_MODEL_COUNT) {
     DF("ERR:"); D(axisPrefix); DLF("invalid driver model");
     return false;
   }
@@ -160,15 +163,17 @@ bool StepDirDriver::init() {
   microstepCode = subdivisionsToCode(normalizedMicrosteps);
   microstepCodeSlewing = subdivisionsToCode(normalizedMicrostepsSlewing);
 
-  if (microstepCode == OFF || microstepCodeSlewing == OFF) {
+  if (microstepCode == OFF || microstepCodeSlewing == OFF || normalizedMicrosteps < normalizedMicrostepsSlewing) {
     DF("MSG:"); D(axisPrefix); DLF("invalid microstep mode for this driver.");
     return false;
   }
 
   microstepRatio = normalizedMicrosteps/normalizedMicrostepsSlewing;
 
-  normalizedDecay = lround(decay.value);
-  normalizedDecaySlewing = lround(decaySlewing.value);
+  // drivers that don't expose decay as a runtime parameter (e.g. StepDirGeneric) never set decay.value,
+  // fall back to the compile-time default instead of lround(NAN)
+  normalizedDecay = lround(isnan(decay.value) ? decay.valueDefault : decay.value);
+  normalizedDecaySlewing = lround(isnan(decaySlewing.value) ? decaySlewing.valueDefault : decaySlewing.value);
 
   // automatically set fault status for known drivers
   if (statusMode == ON) {
@@ -241,6 +246,7 @@ bool StepDirDriver::parameterIsValid(AxisParameter* parameter, bool next) {
 
 // get the pulse width in nanoseconds, if unknown (-1) returns 2000 nanoseconds
 long StepDirDriver::getPulseWidth() {
+  if (driverModel < 0 || driverModel >= DRIVER_MODEL_COUNT) return 2000;
   long ns = DriverPulseWidth[driverModel];
   if (ns < 0) ns = 2000;
   return ns;
@@ -251,7 +257,7 @@ long StepDirDriver::getPulseWidth() {
 // returns bit code (0 to 7) or OFF if microsteps is not supported or unknown
 int StepDirDriver::subdivisionsToCode(long microsteps) {
   int allowed[9] = {1,2,4,8,16,32,64,128,256};
-  if (driverModel >= DRIVER_MODEL_COUNT) return OFF;
+  if (driverModel < 0 || driverModel >= DRIVER_MODEL_COUNT) return OFF;
   for (int i = 0; i < 9; i++) {
     if (microsteps == allowed[i]) return steps[driverModel][i];
   }
@@ -260,6 +266,7 @@ int StepDirDriver::subdivisionsToCode(long microsteps) {
 
 // get the driver name
 const char* StepDirDriver::name() {
+  if (driverModel < 0 || driverModel >= DRIVER_MODEL_COUNT) return "Unknown";
   return DRIVER_NAME[driverModel];
 }
 
