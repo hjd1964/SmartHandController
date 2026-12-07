@@ -62,8 +62,7 @@ bool Status::getRA(double &RA) {
   if (onStepLx200.Get(":GR#", temp) == CR_VALUE_GET) {
     int l = strlen(temp); if (l > 0) temp[l - 1] = 0;
     double f;
-    convert.hmsToDouble(&f, temp);
-    if (f >= 0 && f <= 24.0) {
+    if (convert.hmsToDouble(&f, temp) && f >= 0 && f <= 24.0) {
       RA = f*15.0;
       return true;
     }
@@ -76,8 +75,7 @@ bool Status::getDec(double &Dec) {
   if (onStepLx200.Get(":GD#", temp) == CR_VALUE_GET) {
     int l = strlen(temp); if (l > 0) temp[l - 1] = 0;
     double f;
-    convert.dmsToDouble(&f, temp, true, PM_HIGH);
-    if (f >= -90.0 && f <= 90.0) {
+    if (convert.dmsToDouble(&f, temp, true, PM_HIGH) && f >= -90.0 && f <= 90.0) {
       Dec = f;
       return true;
     }

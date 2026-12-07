@@ -7,10 +7,12 @@
 
 // smart LX200 aware command and response (up to 80 chars) over serial
 bool OnStepCmd::processCommand(const char* cmd, char* response, long timeOutMs) {
+  response[0] = 0;
 
   // clear the queues and send the command
   #if SERIAL_IP_MODE != OFF
     if (connectionMode == CM_WIFI) {
+      if (!SERIAL_IP.isConnected()) return false;
       SERIAL_IP.setTimeout(timeOutMs);
       SERIAL_IP.flush();
       while (SERIAL_IP.available() > 0) SERIAL_IP.read();
@@ -34,7 +36,6 @@ bool OnStepCmd::processCommand(const char* cmd, char* response, long timeOutMs) 
     }
   #endif
 
-  response[0] = 0;
   bool noResponse = false;
   bool shortResponse = false;
   if (cmd[0] == (char)6 && cmd[1] == 0) shortResponse = true;
@@ -126,7 +127,7 @@ bool OnStepCmd::processCommand(const char* cmd, char* response, long timeOutMs) 
   } else
   if (shortResponse) {
     while ((long)(timeout - millis()) > 0) {
-      int available;
+      int available = 0;
       #if SERIAL_IP_MODE != OFF
         if (connectionMode == CM_WIFI) available = SERIAL_IP.available();
       #endif
@@ -152,6 +153,7 @@ bool OnStepCmd::processCommand(const char* cmd, char* response, long timeOutMs) 
         response[length] = 0;
         break;
       }
+      Y;
     }
     if ((long)(timeout - millis()) <= 0) { DF("WRN: cmd "); D(cmd); DLF(" timed out"); }
 
@@ -192,7 +194,7 @@ bool OnStepCmd::processCommand(const char* cmd, char* response, long timeOutMs) 
     }
     if ((long)(timeout - millis()) <= 0) { DF("WRN: cmd \""); D(cmd); DLF("\" timed out"); }
 
-    return response[strlen(response) - 1] == '#';
+    return response[0] != 0 && response[strlen(response) - 1] == '#';
   }
 }
 

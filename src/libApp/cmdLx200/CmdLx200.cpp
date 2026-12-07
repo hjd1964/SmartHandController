@@ -20,7 +20,7 @@ void CmdLx200::SetF(const char* command) {
 
 CMD_RESULT CmdLx200::Set(char* command) {
   char out[80];
-  if (onStep.processCommand(command, out, TIMEOUT_CMD))
+  if (onStep.processCommand(command, out, TIMEOUT_CMD) && !(out[0] == '0' && out[1] == 0))
     return CR_VALUE_SET;
   else
     return CR_SET_VALUE_FAILED;
