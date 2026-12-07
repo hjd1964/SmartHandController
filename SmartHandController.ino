@@ -38,6 +38,7 @@
 #include "src/lib/nv/Nv.h"
 #include "src/lib/tasks/OnTask.h"
 #include "src/lib/convert/Convert.h"
+#include "src/lib/analog/Analog.h"
 
 #include "src/libApp/weather/Weather.h"
 
@@ -84,6 +85,7 @@ void setup(void) {
 
   HAL_INIT();
   WIRE_INIT();
+  analog.begin();
 
   // start the NV service task at priority level 5
   if (!nv().init(5)) {
