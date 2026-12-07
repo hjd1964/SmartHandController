@@ -20,13 +20,30 @@ void keyPadWrapper() { keyPad.poll(); }
   void auxST4Wrapper() { auxST4.poll(); }
 #endif
 
+bool UI::saveConnectionSelection(ConnectSelection selection) {
+  bool success = nv().ok() &&
+                 nv().kv().put("SERIAL_BOOT_FLAG", (uint8_t)selection) == KvPartition::Status::Ok;
+  if (success) success = nv().active().commit() == NvDevice::IoStatus::Ok;
+
+  // Flash commits immediately; cached EEPROM/FRAM writes need the NV service task.
+  unsigned long start = millis();
+  while (success && !nv().active().commitDone() && millis() - start < 10000UL) {
+    tasks.yield(10);
+  }
+  if (success && nv().active().commitDone()) return true;
+
+  DLF("WRN: Connect, boot flag save failed; restart cancelled");
+  message.show(CR_SET_VALUE_FAILED);
+  return false;
+}
+
 void UI::init(const char version[], const KeyPad::Pin pins[7], const int SerialBaud, const OLED model) {
   serialBaud = SerialBaud;
 
   // --------------------------------------------------------------------------------------------------
   // start the NV/EEPROM subsystem for settings storage
   bool initErrorNv = false;
-  bool success = nv().init();
+  bool success = nv().ok();
   NvVolume &nvVolume = nv().volume();
 
   if (success) {
@@ -37,7 +54,7 @@ void UI::init(const char version[], const KeyPad::Pin pins[7], const int SerialB
     if (!success) {
 
       // automatic kv partition sizing
-      uint32_t vSize = nvVolume.byteCount() - 32;
+      uint32_t vSize = nvVolume.byteCount() > 32 ? nvVolume.byteCount() - 32 : 0;
       uint32_t kvSize = vSize;
       if (vSize > 1039) {
 
@@ -55,7 +72,7 @@ void UI::init(const char version[], const KeyPad::Pin pins[7], const int SerialB
 
         // try to mount the volume again
         success = success && (nvVolume.mount("SHC", NV_VOLUME_SIGNATURE) == NvVolume::Status::Ok);
-        if (success) { VLF("MSG: Nv, volume 'SHC' mounted"); } else { DLF("WRN: Nv, volume 'SWS' mount FAILED!"); }
+        if (success) { VLF("MSG: Nv, volume 'SHC' mounted"); } else { DLF("WRN: Nv, volume 'SHC' mount FAILED!"); }
 
       } else {
         DLF("WRN: Nv, volume compatible storage device NOT FOUND!");
@@ -137,14 +154,8 @@ void UI::init(const char version[], const KeyPad::Pin pins[7], const int SerialB
   #endif
 
   #if UTILITY_LIGHT != OFF
-    #ifdef ESP32
-      ledcSetup(0, 5000, 8);
-      ledcAttachPin(UTILITY_LIGHT_PIN, 0);
-      ledcWrite(0, UTILITY_LIGHT);
-    #else
-      pinMode(UTILITY_LIGHT_PIN, OUTPUT);
-      analogWrite(UTILITY_LIGHT_PIN, UTILITY_LIGHT);
-    #endif
+    analog.pwmInit(UTILITY_LIGHT_PIN);
+    analog.write(UTILITY_LIGHT_PIN, UTILITY_LIGHT/255.0F);
   #endif
   
   //choose a 128x64 display supported by U8G2lib (if not listed below there are many many others in u8g2 library example Sketches)
@@ -342,11 +353,7 @@ void UI::poll() {
           if (current_selection_utility_light < 1) current_selection_utility_light = 1;
           if (current_selection_utility_light > 6) current_selection_utility_light = 6;
           int i; switch(current_selection_utility_light) { case 1: i = 0; break; case 2: i = 15; break; case 3: i = 31; break; case 4: i = 63; break; case 5: i = 127; break; case 6: i = 255; break; default: i = 127; break; }
-          #ifdef ESP32
-            ledcWrite(0, i);
-          #else
-            analogWrite(UTILITY_LIGHT_PIN, i);
-          #endif
+          analog.write(UTILITY_LIGHT_PIN, i/255.0F);
         }
       #endif
     break;

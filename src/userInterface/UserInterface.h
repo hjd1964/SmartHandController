@@ -69,6 +69,7 @@ public:
   #endif
 
 private:
+  bool saveConnectionSelection(ConnectSelection selection);
   void updateMainDisplay(u8g2_uint_t page);
 
   void menuMain();
