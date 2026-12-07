@@ -15,9 +15,9 @@
 bool xBusy = false;
 
 void updateWrapper() { userInterface.poll(); }
-void keyPadWrapper() { keyPad.poll(); }
+void keyPadWrapper() { keyPad.poll(); userInterface.pollGuideButtons(); }
 #if ST4_AUX_INTERFACE == ON
-  void auxST4Wrapper() { auxST4.poll(); }
+  void auxST4Wrapper() { auxST4.poll(); userInterface.pollGuideButtons(); }
 #endif
 
 bool UI::saveConnectionSelection(ConnectSelection selection) {
@@ -208,6 +208,14 @@ void UI::poll() {
 
   // -----------------------------------------------------------------------------------------------------
   // sleep and wake up display
+  bool guideActivity = moveNorth || moveSouth || moveEast || moveWest ||
+                       keyPad.n->isDown() || keyPad.s->isDown() || keyPad.e->isDown() || keyPad.w->isDown();
+  #if ST4_AUX_INTERFACE == ON
+    guideActivity = guideActivity ||
+                    auxST4.n->isDown() || auxST4.s->isDown() || auxST4.e->isDown() || auxST4.w->isDown();
+  #endif
+  if (guideActivity) time_last_action = time_now;
+
   if (keyPad.anyPressed()) {
     if (sleepDisplay) {
       display->setContrast(UI::Contrast[displaySettings.maxContrastSelection]);
@@ -225,7 +233,7 @@ void UI::poll() {
       time_last_action = time_now;
     }
   } else
-  if (sleepDisplay) {
+  if (sleepDisplay && !guideActivity) {
     if ((long)time_now - time_keep_alive > 10000) {
       onStepLx200.SetF(":#");
       time_keep_alive = millis();
@@ -272,7 +280,15 @@ void UI::poll() {
   } else
 
   // otherwise update the main display
-  if ((long)(time_now - lastpageupdate) > status.backgroundCommandRate/2) updateMainDisplay(page);
+  if ((long)(time_now - lastpageupdate) > status.backgroundCommandRate/2) {
+    // Status requests yield while waiting for replies. Keep WiFi guides responsive
+    // during that wait, including presses released before the request completes.
+    // Enable only here so arrows in menus and connection dialogs remain local.
+    guidePollingEnabled = onStep.connectionMode == CM_WIFI;
+    pollGuideButtons();
+    updateMainDisplay(page);
+    guidePollingEnabled = false;
+  }
 
   // -----------------------------------------------------------------------------------------------------
   // keypad
@@ -293,27 +309,7 @@ void UI::poll() {
 
   // guiding
   {
-    buttonCommand = false;
-    #if ST4_AUX_INTERFACE == ON
-      if (!moveEast  && (keyPad.e->isDown() || auxST4.e->isDown())) { moveEast = true;   onStepLx200.SetF(ccMe); buttonCommand = true; } else
-      if ( moveEast  && (keyPad.e->isUp()   && auxST4.e->isUp()))   { moveEast = false;  onStepLx200.SetF(ccQe); buttonCommand = true; keyPad.e->clearPress(); auxST4.e->clearPress(); }
-      if (!moveWest  && (keyPad.w->isDown() || auxST4.w->isDown())) { moveWest = true;   onStepLx200.SetF(ccMw); buttonCommand = true; } else
-      if ( moveWest  && (keyPad.w->isUp()   && auxST4.w->isUp()))   { moveWest = false;  onStepLx200.SetF(ccQw); buttonCommand = true; keyPad.w->clearPress(); auxST4.w->clearPress(); }
-      if (!moveNorth && (keyPad.n->isDown() || auxST4.n->isDown())) { moveNorth = true;  onStepLx200.SetF(ccMn); buttonCommand = true; } else
-      if ( moveNorth && (keyPad.n->isUp()   && auxST4.n->isUp()))   { moveNorth = false; onStepLx200.SetF(ccQn); buttonCommand = true; keyPad.n->clearPress(); auxST4.n->clearPress(); }
-      if (!moveSouth && (keyPad.s->isDown() || auxST4.s->isDown())) { moveSouth = true;  onStepLx200.SetF(ccMs); buttonCommand = true; } else
-      if ( moveSouth && (keyPad.s->isUp()   && auxST4.s->isUp()))   { moveSouth = false; onStepLx200.SetF(ccQs); buttonCommand = true; keyPad.s->clearPress(); auxST4.s->clearPress(); }
-    #else
-      if (!moveEast  && (keyPad.e->isDown())) { moveEast = true;   onStepLx200.SetF(ccMe); buttonCommand = true; } else
-      if ( moveEast  && (keyPad.e->isUp()  )) { moveEast = false;  onStepLx200.SetF(ccQe); buttonCommand = true; keyPad.e->clearPress(); }
-      if (!moveWest  && (keyPad.w->isDown())) { moveWest = true;   onStepLx200.SetF(ccMw); buttonCommand = true; } else
-      if ( moveWest  && (keyPad.w->isUp()  )) { moveWest = false;  onStepLx200.SetF(ccQw); buttonCommand = true; keyPad.w->clearPress(); }
-      if (!moveNorth && (keyPad.n->isDown())) { moveNorth = true;  onStepLx200.SetF(ccMn); buttonCommand = true; } else
-      if ( moveNorth && (keyPad.n->isUp()  )) { moveNorth = false; onStepLx200.SetF(ccQn); buttonCommand = true; keyPad.n->clearPress(); }
-      if (!moveSouth && (keyPad.s->isDown())) { moveSouth = true;  onStepLx200.SetF(ccMs); buttonCommand = true; } else
-      if ( moveSouth && (keyPad.s->isUp()  )) { moveSouth = false; onStepLx200.SetF(ccQs); buttonCommand = true; keyPad.s->clearPress(); }
-    #endif
-    if (buttonCommand) { time_last_action = millis(); return; }
+    if (handleGuideButtons()) return;
   }
 
   // feature keys
@@ -507,6 +503,40 @@ void UI::poll() {
       }
     }
   }
+}
+
+void UI::pollGuideButtons() {
+  if (!guidePollingEnabled) return;
+  if (status.getTrackingState() == Status::TRK_SLEWING || status.getParkState() == Status::PRK_PARKING) return;
+
+  // These commands have no replies, so they can share the connection with a
+  // pending status request without consuming or clearing its response.
+  handleGuideButtons();
+}
+
+bool UI::handleGuideButtons() {
+  bool commandSent = false;
+  #if ST4_AUX_INTERFACE == ON
+    if (!moveEast  && (keyPad.e->isDown() || auxST4.e->isDown())) { moveEast = true;   onStepLx200.SetF(ccMe); commandSent = true; } else
+    if ( moveEast  && (keyPad.e->isUp()   && auxST4.e->isUp()))   { moveEast = false;  onStepLx200.SetF(ccQe); commandSent = true; keyPad.e->clearPress(); auxST4.e->clearPress(); }
+    if (!moveWest  && (keyPad.w->isDown() || auxST4.w->isDown())) { moveWest = true;   onStepLx200.SetF(ccMw); commandSent = true; } else
+    if ( moveWest  && (keyPad.w->isUp()   && auxST4.w->isUp()))   { moveWest = false;  onStepLx200.SetF(ccQw); commandSent = true; keyPad.w->clearPress(); auxST4.w->clearPress(); }
+    if (!moveNorth && (keyPad.n->isDown() || auxST4.n->isDown())) { moveNorth = true;  onStepLx200.SetF(ccMn); commandSent = true; } else
+    if ( moveNorth && (keyPad.n->isUp()   && auxST4.n->isUp()))   { moveNorth = false; onStepLx200.SetF(ccQn); commandSent = true; keyPad.n->clearPress(); auxST4.n->clearPress(); }
+    if (!moveSouth && (keyPad.s->isDown() || auxST4.s->isDown())) { moveSouth = true;  onStepLx200.SetF(ccMs); commandSent = true; } else
+    if ( moveSouth && (keyPad.s->isUp()   && auxST4.s->isUp()))   { moveSouth = false; onStepLx200.SetF(ccQs); commandSent = true; keyPad.s->clearPress(); auxST4.s->clearPress(); }
+  #else
+    if (!moveEast  && keyPad.e->isDown()) { moveEast = true;   onStepLx200.SetF(ccMe); commandSent = true; } else
+    if ( moveEast  && keyPad.e->isUp())   { moveEast = false;  onStepLx200.SetF(ccQe); commandSent = true; keyPad.e->clearPress(); }
+    if (!moveWest  && keyPad.w->isDown()) { moveWest = true;   onStepLx200.SetF(ccMw); commandSent = true; } else
+    if ( moveWest  && keyPad.w->isUp())   { moveWest = false;  onStepLx200.SetF(ccQw); commandSent = true; keyPad.w->clearPress(); }
+    if (!moveNorth && keyPad.n->isDown()) { moveNorth = true;  onStepLx200.SetF(ccMn); commandSent = true; } else
+    if ( moveNorth && keyPad.n->isUp())   { moveNorth = false; onStepLx200.SetF(ccQn); commandSent = true; keyPad.n->clearPress(); }
+    if (!moveSouth && keyPad.s->isDown()) { moveSouth = true;  onStepLx200.SetF(ccMs); commandSent = true; } else
+    if ( moveSouth && keyPad.s->isUp())   { moveSouth = false; onStepLx200.SetF(ccQs); commandSent = true; keyPad.s->clearPress(); }
+  #endif
+  if (commandSent) time_last_action = millis();
+  return commandSent;
 }
 
 void UI::updateMainDisplay(u8g2_uint_t page) {
@@ -849,9 +879,8 @@ connectAgain:
 
       if ((onStep.connectionMode == CM_BLUETOOTH) || REBOOT_TO_CONNECT_MENU == ON) {
         VLF("MSG: Connect, setting boot flag for menu (restarting...)");
-        nv().kv().put("SERIAL_BOOT_FLAG", (uint8_t)CS_CONNECT_MENU);
         message.show(L_SCANNING, L_PLEASE_WAIT "...", 10);
-        tasks.yield(NV_WAIT + 500);
+        if (!saveConnectionSelection(CS_CONNECT_MENU)) return;
         HAL_RESET();
       }
     }

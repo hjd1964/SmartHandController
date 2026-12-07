@@ -60,6 +60,7 @@ public:
   void drawIntro();
 
   void poll();
+  void pollGuideButtons();
 
   int telescopeCoordinates=1;
   #if DISPLAY_24HR_TIME == ON
@@ -70,6 +71,9 @@ public:
 
 private:
   bool saveConnectionSelection(ConnectSelection selection);
+  bool handleGuideButtons();
+  bool guidePollingEnabled = false;
+
   void updateMainDisplay(u8g2_uint_t page);
 
   void menuMain();

@@ -206,8 +206,7 @@ rescan:
         onStep.connectionMode = CM_SERIAL;
         VLF("MSG: Connect menu, setting boot flag for Serial mode (restarting...)");
         message.show(L_CONNECTING, L_PLEASE_WAIT "...", 10);
-        nv().kv().put("SERIAL_BOOT_FLAG", (uint8_t)CS_SERIAL);
-        tasks.yield(NV_WAIT + 500);
+        if (!saveConnectionSelection(CS_SERIAL)) return;
         HAL_RESET();
       #else
         onStep.connectionMode = CM_SERIAL;
@@ -235,8 +234,7 @@ rescan:
         message.show(L_CONNECTING, L_PLEASE_WAIT "...", 10);
         int index = crossIndex[userSelection].index - 1;
         if (index < 0 || index > 5) index = 0;
-        nv().kv().put("SERIAL_BOOT_FLAG", (uint8_t)(CS_WIFI_STA1 + index));
-        tasks.yield(NV_WAIT + 500);
+        if (!saveConnectionSelection((ConnectSelection)(CS_WIFI_STA1 + index))) return;
         HAL_RESET();
       #else
         onStep.connectionMode = CM_WIFI;
@@ -276,8 +274,7 @@ rescan:
               message.show(L_CONNECTING, L_PLEASE_WAIT "...", 10);
               int index = crossIndex[userSelection].index - 1;
               if (index < 0 || index > 5) index = 0;
-              nv().kv().put("SERIAL_BOOT_FLAG", (uint8_t)(CS_BT_STA1 + index));
-              tasks.yield(NV_WAIT + 500);
+              if (!saveConnectionSelection((ConnectSelection)(CS_BT_STA1 + index))) return;
               HAL_RESET();
             #else
               onStep.connectionMode = CM_BLUETOOTH;
