@@ -111,6 +111,11 @@ class Motor {
     // get movement frequency in steps per second
     virtual float getFrequencySteps() { return 0; }
 
+    #if STEP_DIR_PIO == ON
+      // Backend rate ceiling in tracking steps/s; zero leaves the platform fallback in use.
+      virtual float getFrequencyStepsMax() { return 0; }
+    #endif
+
     // set frequency (+/-) in steps per second negative frequencies move reverse in direction (0 stops motion)
     virtual void setFrequencySteps(float frequency) { UNUSED(frequency); }
 
@@ -184,6 +189,14 @@ class Motor {
     bool calibrating = false;                  // shadow disable when calibrating
 
   protected:
+    // Asynchronous pulse engines publish completed hardware motion before reads
+    // and drain pending commands around coordinate/backlash changes.
+    #if STEP_DIR_PIO == ON
+      virtual void synchronizePosition() {}
+      virtual void beginCoordinateChange() {}
+      virtual void endCoordinateChange() {}
+    #endif
+
     volatile uint8_t axisNumber = 0;           // axis number for this motor (1 to 9 in OnStepX)
     char axisPrefix[32];                       // prefix for debug messages
     char nameStr[40];                          // name of this motor/driver

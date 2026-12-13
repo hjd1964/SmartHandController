@@ -17,6 +17,9 @@
 #include "kTech/KTech.h"
 #include "tmc/tmc2209/Tmc2209.h"
 #include "tmc/tmc5160/Tmc5160.h"
+#include "tmc/pio/TmcPio.h"
+#include "tmc/tmc2240/Tmc2240.h"
+#include "tmc/tmc5160/Tmc5160Pio.h"
 
 #ifndef SERVO_SLEW_DIRECT
   #define SERVO_SLEW_DIRECT OFF
@@ -28,6 +31,10 @@
 
 #ifndef SERVO_SAFETY_STALL_POWER
   #define SERVO_SAFETY_STALL_POWER 33 // in percent
+#endif
+
+#ifndef SERVO_SAFETY_RUNAWAY_DEADBAND
+  #define SERVO_SAFETY_RUNAWAY_DEADBAND 2 // ignore position-error growth up to this many encoder counts per check
 #endif
 
 class ServoMotor : public Motor {

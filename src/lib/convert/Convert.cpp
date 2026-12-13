@@ -169,7 +169,7 @@ bool Convert::hmsToDouble(double *value, char *hms) {
 // DDD*MM          PM_LOW
 // sDD:MM:SS       PM_HIGH
 // DDD:MM:SS       PM_HIGH
-// sDD:MM:SS.SSS   PM_HIGHEST
+// sDD:MM:SS.S to sDD:MM:SS.SSSS  PM_HIGHEST
 bool Convert::dmsToDouble(double *value, char *dms, bool signPresent, PrecisionMode p) {
   char d[4], m[5];
   int16_t length;
@@ -178,18 +178,18 @@ bool Convert::dmsToDouble(double *value, char *dms, bool signPresent, PrecisionM
   bool secondsOff = false;
 
   while (*dms == ' ') dms++;
-  if (strlen(dms) > 13) return false;
+  if (strlen(dms) > 14) return false;
   length = strlen(dms);
 
-  if (p == PM_HIGHEST || p == PM_HIGH) {
-    if (length != 9 && length < 11) return false;
-    if (dms[7] < '0' || dms[7] > '9' || dms[8] < '0' || dms[8] > '9') return false;
-    if (length > 9 && dms[9] != '.') return false;
+  if (p == PM_HIGHEST) {
+    if (length < 11 || length > 14) return false;
+  } else
+  if (p == PM_HIGH) {
+    if (length != 9) return false;
   } else
   if (p == PM_LOW) {
     if (length == 6) secondsOff = true; else
-    if (length == 9) secondsOff = false; else return false;
-    if (!secondsOff && (dms[7] < '0' || dms[7] > '9' || dms[8] < '0' || dms[8] > '9')) return false;
+    if (length == (signPresent ? 10 : 9)) secondsOff = false; else return false;
   } else return false;
 
   // determine if the sign was used and accept it if so, then convert the degrees part
@@ -212,10 +212,17 @@ bool Convert::dmsToDouble(double *value, char *dms, bool signPresent, PrecisionM
     if (*dms != ':' && *dms != '\'') return false;
     dms++;
     if (!atof2(dms, &second, false)) return false;
+    const char* dot = strchr(dms, '.');
+    if (p == PM_HIGH && dot != NULL) return false;
+    if (p == PM_HIGHEST) {
+      if (dot != dms + 2) return false;
+      size_t fractionalDigits = strlen(dot + 1);
+      if (fractionalDigits < 1 || fractionalDigits > 4) return false;
+    }
   }
 
   if (signPresent) { lowLimit = -90; highLimit = 90; }
-  if (deg < lowLimit || deg > highLimit || minute < 0 || minute > 59 || second < 0 || second > 59.999) return false;
+  if (deg < lowLimit || deg > highLimit || minute < 0 || minute > 59 || second < 0 || second >= 60.0) return false;
   if (deg == highLimit && (minute != 0 || second != 0)) return false;
 
   *value = sign*(deg + minute/60.0 + second/3600.0);
@@ -229,7 +236,7 @@ bool Convert::dmsToDouble(double *value, char *dms, bool signPresent, PrecisionM
 // DDD*MM          PM_LOW
 // sDD:MM:SS       PM_HIGH
 // DDD:MM:SS       PM_HIGH
-// sDD:MM:SS.SSS   PM_HIGHEST
+// sDD:MM:SS.S to sDD:MM:SS.SSSS  PM_HIGHEST
 // automatically detects PrecisionMode
 bool Convert::dmsToDouble(double *value, char *dms, bool signPresent) {
   if (!dmsToDouble(value, dms, signPresent, PM_HIGHEST))

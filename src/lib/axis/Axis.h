@@ -31,10 +31,19 @@
 #include "../../libApp/commands/ProcessCmds.h"
 #include "motor/Motor.h"
 #include "motor/stepDir/StepDir.h"
+#ifdef STEP_DIR_MOTOR_PRESENT
+  #if STEP_DIR_PIO == ON
+    #include "motor/stepDir/StepDirPio.h"
+    using AxisStepDirMotor = StepDirPioMotor;
+  #else
+    using AxisStepDirMotor = StepDirMotor;
+  #endif
+#endif
 #include "motor/servo/Servo.h"
 #include "motor/oDrive/ODriveNew.h"
 #include "motor/oDrive/ODrive.h"
 #include "motor/kTech/KTech.h"
+#include "motor/mksServo/MksServo.h"
 
 #pragma pack(1)
 
