@@ -36,8 +36,8 @@ bool GpioDs2413::init() {
         #if DEBUG == VERBOSE
           VF("DS2413: 0x");
           for (int i = 0; i < 8; i++) {
-            if (addressFound[i] < 16) { V("0"); }
-            if (DEBUG != OFF) SERIAL_DEBUG.print(addressFound[i], HEX);
+            V("0123456789ABCDEF"[addressFound[i] >> 4]);
+            V("0123456789ABCDEF"[addressFound[i] & 0x0F]);
           }
           if (deviceCount < DS2413_MAX_DEVICES) {
             VF(" allocated to GPIO("); V(deviceCount*2); VF(") and GPIO("); V(deviceCount*2 + 1); VLF(")");
@@ -64,7 +64,7 @@ bool GpioDs2413::init() {
   if (deviceCount > 0) {
     VF("MSG: GPIO, start DS2413 monitor task (rate 100ms priority 7)... ");
     found = tasks.add(100, 0, true, 7, ds2413Wrapper, "ds2413") != 0;
-    if (found) { VLF("success"); } else { VLF("FAILED!"); }
+    if (found) { VLF("success"); } else { VLF("FAILED!"); DLF("ERR: DS2413, monitor task failed"); }
   } else found = false;
 
   lastValidPin = deviceCount*2 - 1;
@@ -136,8 +136,8 @@ void GpioDs2413::poll() {
         goodUntil[index] = millis();
         DF("ERR: DS2413 0x");
         for (int i = 0; i < 8; i++) {
-          if (address[0 + index][i] < 16) { V("0"); }
-          if (DEBUG != OFF) SERIAL_DEBUG.print(address[0 + index][i], HEX);
+          D("0123456789ABCDEF"[address[index][i] >> 4]);
+          D("0123456789ABCDEF"[address[index][i] & 0x0F]);
         }
         DLF(" GPIO comms failure");
       }

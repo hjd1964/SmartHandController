@@ -73,7 +73,7 @@ bool KTechIME::init() {
   if (!Encoder::init()) return false;
 
   if (!canPlus.ready) {
-    DLF("WRN: Encoder KTech_IME"); D(axis); DLF(", no CAN interface!");
+    DF("WRN: Encoder KTech_IME"); D(axis); DLF(", no CAN interface!");
     ready = false;
     return false;
   }
@@ -105,14 +105,14 @@ bool KTechIME::init() {
   VF("MSG: Encoder KTech_IME"); V(axis); VF(", start request position task (rate 500ms priority 6)... ");
   char name[] = "SysEnK_";
   name[6] = axis + '0';
-  if (tasks.add(500, 0, true, 6, callback, name)) { VLF("success"); } else { VLF("FAILED!"); return false; }
+  if (tasks.add(500, 0, true, 6, callback, name)) { VLF("success"); } else { VLF("FAILED!"); DLF("ERR: Encoder KTech_IME, monitor task failed"); return false; }
 
   ready = true;
   return true;
 }
 
 int32_t KTechIME::read() {
-  if (!ready) return 0;
+  if (!ready) return ENCODER_POSITION_INVALID;
 
   // Latch one reply's count and motor position together before an ISR can
   // deliver another reply. Keep velocity tied to this same raw sample.
@@ -131,9 +131,15 @@ int32_t KTechIME::read() {
 }
 
 void KTechIME::write(int32_t position) {
-  if (!ready) return;
+  if (!ready || position == ENCODER_POSITION_INVALID) return;
 
-  index = position - ATOMIC_LOAD(count);
+  noInterrupts();
+  index = position - count;
+  // The saved motor position belongs to the previous coordinate frame. Use
+  // the live motor position until a new reply captures an aligned sample.
+  hasMotorStepsAtLastUpdate = false;
+  hasMotorStepsAtLastReadValue = false;
+  interrupts();
 }
 
 void KTechIME::requestPosition() {

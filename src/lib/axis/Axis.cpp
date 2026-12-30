@@ -135,10 +135,10 @@ bool Axis::init(Motor *motor) {
          setAxisRevert(false);
          if (nv().kv().put(nvRevertKey, revert) != KvPartition::Status::Ok) {
            revert = priorRevert;
-           DF("WRN:"); D(axisPrefix); DLF("couldn't clear reset flag on NV; reset remains pending");
+           DF("WRN:"); D(axisPrefix); DLF("NV reset flag not cleared; reset pending");
          }
        } else {
-         DF("WRN:"); D(axisPrefix); DLF("couldn't save defaults on NV; reset remains pending");
+         DF("WRN:"); D(axisPrefix); DLF("NV defaults not saved; reset pending");
        }
      } else {
        VF("MSG:"); V(axisPrefix); VLF("reading settings from NV");
@@ -320,7 +320,8 @@ void Axis::setInstrumentCoordinate(double value) {
 }
 
 double Axis::getInstrumentCoordinate() {
-  return wrap(motor->getInstrumentCoordinateSteps()/stepsPerMeasureValue);
+  const long position = motor->getInstrumentCoordinateSteps();
+  return position == ENCODER_POSITION_INVALID ? NAN : wrap(position/stepsPerMeasureValue);
 }
 
 void Axis::setInstrumentCoordinatePark(double value) {
@@ -341,15 +342,18 @@ double Axis::getTargetCoordinate() {
 }
 
 bool Axis::atTarget() {
-  return labs(motor->getTargetDistanceSteps()) <= targetTolerance*stepsPerMeasureValue;
+  const long distance = motor->getTargetDistanceSteps();
+  return distance != ENCODER_POSITION_INVALID && labs(distance) <= targetTolerance*stepsPerMeasureValue;
 }
 
 bool Axis::nearTarget() {
-  return labs(motor->getTargetDistanceSteps()) < backlashFreq*stepsPerMeasureValue;
+  const long distance = motor->getTargetDistanceSteps();
+  return distance != ENCODER_POSITION_INVALID && labs(distance) < backlashFreq*stepsPerMeasureValue;
 }
 
 double Axis::getTargetDistance() {
-  return labs(motor->getTargetDistanceSteps())/stepsPerMeasureValue;
+  const long distance = motor->getTargetDistanceSteps();
+  return distance == ENCODER_POSITION_INVALID ? NAN : labs(distance)/stepsPerMeasureValue;
 }
 
 double Axis::getOriginOrTargetDistance() {
@@ -403,7 +407,7 @@ CommandError Axis::autoGoto(float frequency) {
   #if DEBUG == VERBOSE
     if (unitsRadians) V(radToDeg(slewFreq)); else V(slewFreq);
     V(unitsStr); VF("/s, accel ");
-    if (unitsRadians) SERIAL_DEBUG.print(radToDeg(slewAccelRateFs)*FRACTIONAL_SEC, 3); else SERIAL_DEBUG.print(slewAccelRateFs*FRACTIONAL_SEC, 3);
+    if (unitsRadians) VP(radToDeg(slewAccelRateFs)*FRACTIONAL_SEC, 3); else VP(slewAccelRateFs*FRACTIONAL_SEC, 3);
     V(unitsStr); VLF("/s/s");
   #endif
 
@@ -445,7 +449,7 @@ CommandError Axis::autoSlew(Direction direction, float frequency) {
     } else { V(slewFreq); V(unitsStr); }
 
     VF("/s, accel ");
-    if (unitsRadians) SERIAL_DEBUG.print(radToDeg(slewAccelRateFs)*FRACTIONAL_SEC, 3); else SERIAL_DEBUG.print(slewAccelRateFs*FRACTIONAL_SEC, 3);
+    if (unitsRadians) VP(radToDeg(slewAccelRateFs)*FRACTIONAL_SEC, 3); else VP(slewAccelRateFs*FRACTIONAL_SEC, 3);
     V(unitsStr); VLF("/s/s");
   #endif
 
@@ -486,7 +490,7 @@ CommandError Axis::autoSlewHome(unsigned long timeout) {
     #if DEBUG == VERBOSE
       if (unitsRadians) V(radToDeg(slewFreq)); else V(slewFreq);
       V(unitsStr); VF("/s, accel ");
-      if (unitsRadians) SERIAL_DEBUG.print(radToDeg(slewAccelRateFs)*FRACTIONAL_SEC, 3); else SERIAL_DEBUG.print(slewAccelRateFs*FRACTIONAL_SEC, 3);
+      if (unitsRadians) VP(radToDeg(slewAccelRateFs)*FRACTIONAL_SEC, 3); else VP(slewAccelRateFs*FRACTIONAL_SEC, 3);
       V(unitsStr); VF("/s/s, timeout ");
     #endif
     VL(timeout);
@@ -556,7 +560,7 @@ void Axis::poll() {
     if (autoRate == AR_RATE_BY_TIME_FORWARD && !sense.isOn(homeSenseHandle)) autoSlewStop();
     if (autoRate == AR_RATE_BY_TIME_REVERSE && sense.isOn(homeSenseHandle)) autoSlewStop();
     if ((long)(millis() - homeTimeoutTime) > 0) {
-      VF("MSG:"); V(axisPrefix); VLF("autoSlewHome timed out");
+      DF("WRN:"); D(axisPrefix); DLF("autoSlewHome timed out");
       autoSlewAbort();
     }
   }
@@ -567,19 +571,19 @@ void Axis::poll() {
 
     if (autoRate != AR_RATE_BY_TIME_ABORT) {
       if (motionError(motor->getDirection())) {
-        VF("MSG:"); V(axisPrefix); VLF("motion error");
+        DF("ERR:"); D(axisPrefix); DLF("motion error; slew aborted");
         autoSlewAbort();
         return;
       }
       if (motorFault()) {
-        VF("MSG:"); V(axisPrefix); VLF("motor fault");
+        DF("ERR:"); D(axisPrefix); DLF("motor fault; slew aborted");
         autoSlewAbort();
         return;
       }
     }
     if (autoRate == AR_RATE_BY_DISTANCE) {
       if (commonMinMaxSensed) {
-        VF("MSG:"); V(axisPrefix); VLF("commonMinMaxSensed");
+        DF("ERR:"); D(axisPrefix); DLF("common limit sensed; slew aborted");
         autoSlewAbort();
         return;
       }
@@ -607,7 +611,7 @@ void Axis::poll() {
     } else
     if (autoRate == AR_RATE_BY_TIME_END) {
       if (commonMinMaxSensed) {
-        VF("MSG:"); V(axisPrefix); VLF("commonMinMaxSensed");
+        DF("ERR:"); D(axisPrefix); DLF("common limit sensed; slew aborted");
         autoSlewAbort();
         return;
       }
@@ -636,7 +640,7 @@ void Axis::poll() {
           if (e != CE_NONE) {
             homingStage = HOME_NONE;
             motionComplete = false;
-            VF("WRN:"); V(axisPrefix); VF("autoSlewHome refinement failed (code "); V(e); VLF(")");
+            DF("WRN:"); D(axisPrefix); DF("home refinement failed (code "); D(e); DLF(")");
           }
         } else {
           VF("MSG:"); V(axisPrefix); VLF("slew stopped");
@@ -761,14 +765,14 @@ bool Axis::motionError(Direction direction) {
     result = getInstrumentCoordinateSteps() > lroundf(0.9F*INT32_MAX) ||
              (limitsCheck && homingStage == HOME_NONE && getInstrumentCoordinate() > maxMeasure->value + 1.0F/stepsPerMeasureValue) ||
              (!commonMinMaxSense && errors.maxLimitSensed);
-    if (result == true && result != lastErrorResult) { VF("MSG:"); V(axisPrefix); VLF("motion error forward limit"); }
+    if (result == true && result != lastErrorResult) { DF("ERR:"); D(axisPrefix); DLF("motion error forward limit"); }
   }
 
   if (!result && (direction == DIR_REVERSE || direction == DIR_BOTH)) {
     result = getInstrumentCoordinateSteps() < lroundf(0.9F*INT32_MIN) ||
              (limitsCheck && homingStage == HOME_NONE && getInstrumentCoordinate() < minMeasure->value - 1.0F/stepsPerMeasureValue) ||
              (!commonMinMaxSense && errors.minLimitSensed);
-    if (result == true && result != lastErrorResult) { VF("MSG:"); V(axisPrefix); VLF("motion error reverse limit"); }
+    if (result == true && result != lastErrorResult) { DF("ERR:"); D(axisPrefix); DLF("motion error reverse limit"); }
   }
 
   lastErrorResult = result;

@@ -146,9 +146,13 @@ bool StepDirMotor::init() {
   taskHandle = tasks.add(0, 0, true, 0, callback, timerName);
   if (taskHandle) {
     V("success");
-    if (useFastHardwareTimers && !tasks.requestHardwareTimer(taskHandle, 0)) { VLF(" (no hardware timer!)"); } else { VLF(""); }
+    if (useFastHardwareTimers && !tasks.requestHardwareTimer(taskHandle, 0)) {
+      VLF(" (no hardware timer!)");
+      DF("WRN:"); D(axisPrefix); DLF("no hardware timer; using software");
+    } else { VLF(""); }
   } else {
     VLF("FAILED!");
+    DF("ERR:"); D(axisPrefix); DLF("motor task allocation failed");
     return false;
   }
 
@@ -184,7 +188,7 @@ void StepDirMotor::enable(bool state) {
     digitalWriteEx(Pins->enable, (state && !driverEnableInhibited) ? Pins->enabledState : !Pins->enabledState);
   } else {
     ok = driver->enable(state && !driverEnableInhibited);
-    if (ok) { VLF(" using secondary method (if available)"); } else { VLF(" using secondary method failed"); }
+    if (ok) { VLF(" using secondary method (if available)"); } else { VLF(" using secondary method failed"); DF("ERR:"); D(axisPrefix); DLF("driver enable failed"); }
   }
 
   enabled = (state && ok);

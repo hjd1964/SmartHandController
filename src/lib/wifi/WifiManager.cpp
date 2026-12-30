@@ -92,7 +92,7 @@ bool WifiManager::init() {
 
       // if connection fails fall back to access-point mode
       if (settings.stationApFallback && !settings.accessPointEnabled) {
-        VLF("MSG: WiFi, starting station failed");
+        DLF("WRN: WiFi, station failed; switching to AP");
         WiFi.disconnect();
         delay(3000);
         VLF("MSG: WiFi, switching to SoftAP mode");
@@ -104,7 +104,7 @@ bool WifiManager::init() {
       // No fallback is needed if the AP actually started.
       if (apStarted) {
         active = true;
-        VLF("MSG: WiFi, started AP but station failed");
+        DLF("WRN: WiFi, station failed; AP is available");
       } else {
         // The station failed to connect and no AP is available.
         DLF("WRN: WiFi, starting station failed");
@@ -165,7 +165,7 @@ bool WifiManager::init() {
       if (active && settings.stationEnabled && !tasks.getHandleByName("WifiChk")) {
         // Allow time for association and DHCP before starting another attempt.
         VF("MSG: WiFi, start connection check task (rate 30s priority 7)... ");
-        if (tasks.add(30000, 0, true, 7, reconnectStationWrapper, "WifiChk")) { VLF("success"); } else { VLF("FAILED!"); }
+        if (tasks.add(30000, 0, true, 7, reconnectStationWrapper, "WifiChk")) { VLF("success"); } else { VLF("FAILED!"); DLF("ERR: WiFi, connection check task failed"); }
       }
     #endif
   }

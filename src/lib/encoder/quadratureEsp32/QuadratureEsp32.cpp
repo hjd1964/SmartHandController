@@ -24,13 +24,13 @@ bool QuadratureEsp32::init() {
 
   ab = new ESP32Encoder;
   if (ab == NULL) {
-    DF("ERR: Encoder QuadratureEsp32"); D(axis); DLF(" init(), didn't get instance!"); 
+    DF("ERR: Encoder QuadEsp32"); D(axis); DLF(" init(), didn't get instance!");
     return false;
   }
 
   ab->attachFullQuad(APin, BPin);
   if (!ab->isAttached()) {
-    DF("ERR: Encoder QuadratureEsp32"); D(axis); DLF(" init(), couldn't attach interrupts!"); 
+    DF("ERR: Encoder QuadEsp32"); D(axis); DLF(" init(), couldn't attach interrupts!");
     delete ab;
     ab = nullptr;
     return false;
@@ -43,7 +43,7 @@ bool QuadratureEsp32::init() {
 }
 
 int32_t QuadratureEsp32::read() {
-  if (!ready) return 0;
+  if (!ready) return ENCODER_POSITION_INVALID;
 
   count = (int32_t)ab->getCount();
   
@@ -55,7 +55,7 @@ int32_t QuadratureEsp32::read() {
 }
 
 void QuadratureEsp32::write(int32_t position) {
-  if (!ready) return;
+  if (!ready || position == ENCODER_POSITION_INVALID) return;
 
   index = position - (int32_t)ab->getCount();
 }

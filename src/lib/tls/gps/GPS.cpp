@@ -102,13 +102,13 @@ bool TlsGPS::init() {
   }
   if (!detected) {
     if (!received) { DLF("WRN: TLS, GPS serial RX interface is quiet!"); }
-    else { DLF("WRN: TLS, GPS serial RX interface no valid NMEA sentences detected!"); }
+    else { DLF("WRN: TLS, no valid NMEA sentences on GPS serial RX"); }
     stopLink();
     return false;
   }
 
   VF("MSG: TLS, GPS start monitor task (rate 10ms priority 7)... ");
-  if (tasks.add(10, 0, true, 7, gpsPoll, "gpsPoll")) { VLF("success"); active = true; } else { VLF("FAILED!"); }
+  if (tasks.add(10, 0, true, 7, gpsPoll, "gpsPoll")) { VLF("success"); active = true; } else { VLF("FAILED!"); DLF("ERR: GPS, monitor task failed"); }
   if (!active) stopLink();
 
   return active;

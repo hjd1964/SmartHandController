@@ -80,7 +80,7 @@ bool Quadrature::init() {
   int bPin = digitalPinToInterrupt(BPin);
 
   if (aPin < 0 || bPin < 0) {
-    DF("MSG: Encoder Quadrature"); D(axis); DLF(" init(), couldn't attach interrupt!"); 
+    DF("ERR: Encoder Quadrature"); D(axis); DLF(" init(), couldn't attach interrupt!");
     return false;
   }
 
@@ -149,13 +149,13 @@ bool Quadrature::init() {
 }
 
 int32_t Quadrature::read() {
-  if (!ready) return 0;
+  if (!ready) return ENCODER_POSITION_INVALID;
 
   return ATOMIC_LOAD(count) + index;
 }
 
 void Quadrature::write(int32_t position) {
-  if (!ready) return;
+  if (!ready || position == ENCODER_POSITION_INVALID) return;
 
   index = position - ATOMIC_LOAD(count);
 }
