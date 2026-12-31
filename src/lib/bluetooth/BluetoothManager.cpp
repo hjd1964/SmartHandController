@@ -5,6 +5,10 @@
 
 #include "../nv/Nv.h"
 
+struct BluetoothMasterPassword {
+  char value[32];
+};
+
 bool BluetoothManager::init() {
   if (!active) {
     readSettings();
@@ -60,7 +64,16 @@ void BluetoothManager::readSettings() {
   if (settingsReady) return;
 
   #ifdef NV_BT_SETTINGS
-  if (!nv().kv().getOrInit("BT_SETTINGS", settings)) { DLF("WRN: Nv, init failed for BT_SETTINGS"); }
+  // Individual stations fit even in the compact KV backend.
+  BluetoothMasterPassword password;
+  memcpy(password.value, settings.masterPassword, sizeof(password.value));
+  if (!nv().kv().getOrInit("BT_MASTER_PWD", password)) { DLF("WRN: Nv, init failed for BT_MASTER_PWD"); }
+  memcpy(settings.masterPassword, password.value, sizeof(password.value));
+  for (int i = 0; i < BluetoothStationCount; i++) {
+    char key[24];
+    snprintf(key, sizeof(key), "BT_STATION%d", i + 1);
+    if (!nv().kv().getOrInit(key, settings.station[i])) { DF("WRN: Nv, init failed for "); DL(key); }
+  }
   #endif
 
   VF("MSG: Bluetooth, Master Pwd = "); VL(settings.masterPassword);
@@ -76,7 +89,7 @@ void BluetoothManager::readSettings() {
     VF("MSG: Bluetooth, Sta"); V(station); VF(" KEY   = "); VL(sta->passkey);
   }
 
-  stationNumber = currentStationNumber;
+  setStation(currentStationNumber);
   
   settingsReady = true;
 }
@@ -86,7 +99,12 @@ void BluetoothManager::writeSettings() {
   
   #ifdef NV_BT_SETTINGS
     VLF("MSG: BluetoothManager, writing settings to NV");
-    nv().kv().put("BT_SETTINGS", settings);
+    if (nv().kv().put("BT_MASTER_PWD", (const void*)settings.masterPassword, sizeof(settings.masterPassword)) != KvPartition::Status::Ok) { DLF("WRN: Nv, write failed for BT_MASTER_PWD"); }
+    for (int i = 0; i < BluetoothStationCount; i++) {
+      char key[24];
+      snprintf(key, sizeof(key), "BT_STATION%d", i + 1);
+      if (nv().kv().put(key, settings.station[i]) != KvPartition::Status::Ok) { DF("WRN: Nv, write failed for "); DL(key); }
+    }
   #endif
 }
 

@@ -12,7 +12,8 @@ station array (intended range 1-6), with defaults in
 [Bluetooth.defaults.h](Bluetooth.defaults.h).
 
 `readSettings()` loads the settings once; `writeSettings()` persists them when
-`NV_BT_SETTINGS` is enabled. [NV commit rules](../nv/README.md) still apply.
+`NV_BT_SETTINGS` is enabled. Stations are stored separately to fit the compact
+KV backend. [NV commit rules](../nv/README.md) still apply.
 `disconnect()` clears the manager's active flag; its implementation does not
 call the underlying port's disconnect operation. The manager has no background
 reconnection task. Discovery and connection use the underlying library's timing

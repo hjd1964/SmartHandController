@@ -105,6 +105,9 @@
 #if SERIAL_RADIO == BLUETOOTH || SERIAL_RADIO == BOTH
 #define SERIAL_BT_MODE           MASTER
 #define SERIAL_BT_NAME           HOST_NAME
+#ifndef NV_BT_SETTINGS
+#define NV_BT_SETTINGS                           // allow NV storage of Bluetooth settings
+#endif
 #endif
 
 #ifndef SERIAL_BT_MODE

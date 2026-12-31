@@ -514,8 +514,8 @@ rescan:
           accept = false;
           if (display->UserInterfaceInputValueBoolean(&keyPad, L_OVERWRITE "?", &accept)) {
             if (accept) {
-              strcpy(bluetoothManager.sta->host, name);
-              strcpy(bluetoothManager.sta->address, address);
+              snprintf(bluetoothManager.sta->host, sizeof(bluetoothManager.sta->host), "%s", name);
+              snprintf(bluetoothManager.sta->address, sizeof(bluetoothManager.sta->address), "%s", address);
             }
           }
         break;
