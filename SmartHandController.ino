@@ -30,7 +30,7 @@
 #define Product               "SHC"
 #define FirmwareVersionMajor  "4"
 #define FirmwareVersionMinor  "03"
-#define FirmwareVersionPatch  "d"
+#define FirmwareVersionPatch  "e"
 
 #include "src/Common.h"
 #include "src/Validate.h"
